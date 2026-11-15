@@ -19,9 +19,6 @@ Vanessa Putland, Judith Eglitis-Sexton
 - `04-bed_tiles` is deprecated (superseded by `03c`), kept for reference
 - `09-WGBS_cov_UMR_peaks` is a legacy PBS (`qsub`) script and has not yet been
   ported to SLURM
-- `21-` / `21b-` scripts in this folder are older copies of the consensus
-  scripts - use the maintained versions in `../consensus_UMR/` (see
-  `README_UMR_CONSENSUS.md`)
 - module versions are being updated in 2026 (gcc-10/11 builds being phased
   out on Bunya) - check the `module load` lines in each `.sh` script if a job
   fails to start
