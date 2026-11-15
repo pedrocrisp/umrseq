@@ -23,6 +23,9 @@ echo working dir is now $PWD
 
 module load miniconda3/23.9.0-0
 source $EBROOTMINICONDA3/etc/profile.d/conda.sh
+# clear any conda env inherited from the submitting shell, otherwise 'conda activate'
+# swaps the env into that env's PATH slot, behind the module's bin/ added by 'module load'
+while [ "${CONDA_SHLVL:-0}" -gt 0 ]; do conda deactivate; done
 conda activate $conda_enviro
 
 # mosdepth must be available in $conda_enviro above, or via a module load
