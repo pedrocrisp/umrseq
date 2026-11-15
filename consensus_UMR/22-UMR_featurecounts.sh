@@ -42,10 +42,31 @@ echo "File suffix: $SUFFIX"
 mkdir -p $OUTPUT_DIR
 
 # BAM filenames may have extra text between the sample prefix and the suffix
-# (e.g. a cultivar name), so match by glob rather than exact concatenation
-BAM_MATCHES=("${INPUT_DIR}/${SAMPLE_PREFIX}"*"${SUFFIX}")
+# (e.g. a cultivar name), so fall back to a glob if there is no exact match.
+# To stop sample '108' also matching '108_gDNA', drop BAMs that start with a
+# longer sample name from the list that itself starts with this sample's name.
+if [ -f "${INPUT_DIR}/${SAMPLE_PREFIX}${SUFFIX}" ]; then
+    BAM_MATCHES=("${INPUT_DIR}/${SAMPLE_PREFIX}${SUFFIX}")
+else
+    BAM_MATCHES=()
+    for bam in "${INPUT_DIR}/${SAMPLE_PREFIX}"*"${SUFFIX}"; do
+        [ -e "$bam" ] || continue
+        bam_name=$(basename "$bam")
+        belongs_to_other=no
+        while IFS= read -r other; do
+            [ -z "$other" ] && continue
+            if [[ "$other" != "$SAMPLE_PREFIX" && "$other" == "$SAMPLE_PREFIX"* && "$bam_name" == "$other"* ]]; then
+                belongs_to_other=yes
+                break
+            fi
+        done < "$LIST"
+        if [ "$belongs_to_other" == "no" ]; then
+            BAM_MATCHES+=("$bam")
+        fi
+    done
+fi
 
-if [ ! -e "${BAM_MATCHES[0]}" ]; then
+if [ "${#BAM_MATCHES[@]}" -eq 0 ]; then
     echo "ERROR: No BAM file found matching ${INPUT_DIR}/${SAMPLE_PREFIX}*${SUFFIX}"
     exit 1
 fi
