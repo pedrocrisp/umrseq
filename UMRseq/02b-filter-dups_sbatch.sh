@@ -3,7 +3,7 @@
 set -xeuo pipefail
 
 usage="USAGE:
-bash 02b-filter-dups_sbatch.sh <sample_list.txt> <bam_dir> <paired_end> <picard_path> <walltime> <mem> <account_department>"
+bash 02b-filter-dups_sbatch.sh <sample_list.txt> <bam_dir> <paired_end> <picard_path> <walltime> <mem> <account_department> [genome_index: bai (default) or csi]"
 
 #define stepo in the pipeline - should be the same name as the script
 step=02b-filter-dups
@@ -16,8 +16,9 @@ picard_path=$4
 walltime=$5
 mem=$6
 account_department=$7
+genome_index=${8:-bai}
 
-if [ "$#" -lt "7" ]
+if [ "$#" -lt "8" ]
 then
 echo $usage
 exit -1
@@ -75,6 +76,6 @@ sbatch --array $sbatch_t \
 --mem ${mem}gb \
 -o ${log_folder}/${step}_o_%A_%a \
 -e ${log_folder}/${step}_e_%A_%a \
---export LIST=${sample_list},bam_dir=$bam_dir,paired_end=$paired_end,PICARD_PATH=$picard_path \
+--export LIST=${sample_list},bam_dir=$bam_dir,paired_end=$paired_end,PICARD_PATH=$picard_path,mem=$mem,genome_index=$genome_index \
 --account $account_department \
 $script_to_sbatch
