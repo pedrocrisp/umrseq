@@ -47,10 +47,13 @@ echo sample being mapped is $ID
 # enter analysis folder
 cd analysis
 mkdir -p ${bam_dir}_filtered
+in_bam=${bam_dir}/${ID}_sorted.bam
+
+samtools sort -m ${mem}G ${bam_dir}/${ID}.bam -o ${in_bam}
 
 # ---- Check for read group; add one if missing ----
-in_bam=${bam_dir}/${ID}_sorted.bam
-rg_bam=${bam_dir}/${ID}_sorted_RG.bam
+
+rg_bam=${bam_dir}/${ID}_RG.bam
 
 # Count @RG lines in the header, and RG tags in the first 1000 reads.
 # "|| true" stops set -e / pipefail from ending the script when the count is 0.
@@ -110,7 +113,7 @@ then
 
 # remove duplicate
 $RUN_PICARD MarkDuplicates \
--I "$picard_in" \
+-I $"picard_in" \
 -O ${bam_dir}_filtered/${ID}_sorted_NoDup.bam \
 -M ${bam_dir}_filtered/${ID}_NoDupMetrics.txt \
 -ASSUME_SORT_ORDER coordinate \
@@ -120,10 +123,6 @@ $RUN_PICARD MarkDuplicates \
 # rename to keep script naming convention consistent
 mv ${bam_dir}_filtered/${ID}_sorted_NoDup.bam ${bam_dir}_filtered/${ID}_sorted_NoDup_ProPairs.bam
 
-# index
-samtools index ${bam_dir}_filtered/${ID}_sorted_NoDup_ProPairs.bam
-
-echo "done filtering"
 
 else
 
@@ -131,6 +130,23 @@ echo "library type not specified correctly, please indicate yes for PE or no for
 exit 1
 
 fi
+
+if [ "$genome_index" == "csi" ]
+then
+#M ake a csi index of the sorted bam file
+# only use this option if you are mapping to a large genome (wheat, barley etc) and dont plan on using CSAW for DE analysis
+samtools index -c ${bam_dir}_filtered/${ID}_sorted_NoDup_ProPairs.bam
+
+else
+
+# NOTE csaw only works with .bai index so if you want to run DE UMR analysis, you will need to use .bai and use a split genome (balrey, wheat, onion etc)
+#Make a bai index of the sorted bam file
+samtools index -b ${bam_dir}_filtered/${ID}_sorted_NoDup_ProPairs.bam
+
+fi
+
+
+echo "done filtering"
 
 # Remove the temporary read-group BAM if one was made
 if [[ "$picard_in" == "$rg_bam" ]]; then
