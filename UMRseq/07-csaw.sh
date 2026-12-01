@@ -20,7 +20,7 @@ cd "$SLURM_SUBMIT_DIR"
 echo working dir is now $PWD
 
 ######### Modules #################
-module load r/4.4.2-gfbf-2024a
+module load r/4.5.1
 
 # *** bedtools needs updatign to gcc-12 or 13 in 2026, but module not yet available ***
 # but script doesnt use bedtools?
