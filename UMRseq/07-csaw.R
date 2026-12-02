@@ -149,20 +149,37 @@ blacklist <- gr_obj
 # find file ending with ".bam"
 # files must start sample group follow by "." eg "morex.1", "morex.2"
 # this prevent errors from similar samples with different suffix eg "RGTplant" and "RGTplant_callus"
-bam.files <- c(dir(paste0(path_to_data_files, "/"), pattern = paste0("^", sample1, "\\..*\\.bam$"), full.names = T, ),
-               dir(paste0(path_to_data_files, "/"), pattern = paste0("^", sample2, "\\..*\\.bam$"), full.names = T, ))
+# Find BAMs named <sample><. or _><rep number>[<. or _>anything].bam
+# Matches:  RGT_DLA_0dpi_5_sorted.bam, RGT_DLA_0dpi.5.bam, morex.1.bam
+# Rejects:  RGT_DLA_0dpi_callus_1.bam (no number straight after the sample)
+find_bams <- function(sample) {
+  pat <- paste0("^", str_escape(sample), "[._][0-9]+([._].*)?\\.bam$")
+  dir(path_to_data_files, pattern = pat, full.names = TRUE)
+}
 
-# get file names
+# strip stray whitespace / Windows \r that would break matching
+sample1 <- trimws(sample1)
+sample2 <- trimws(sample2)
+
+bam1 <- find_bams(sample1)
+bam2 <- find_bams(sample2)
+
+if (length(bam1) == 0 || length(bam2) == 0) {
+  stop("No BAMs found for ",
+       if (length(bam1) == 0) sample1 else sample2,
+       " in ", path_to_data_files,
+       "\nFiles there are:\n  ",
+       paste(dir(path_to_data_files, pattern = "\\.bam$"), collapse = "\n  "))
+}
+if (length(bam1) < 2 || length(bam2) < 2) {
+  warning("Fewer than 2 replicates in a group - edgeR dispersion estimates will be unreliable or fail")
+}
+
+bam.files <- c(bam1, bam2)
 bam.files
 
-# this uses regex - be careful you dont have any file names that com eup in multiple regex... eg "leaf" and "lead_v3" would be a problem
-
-# bam.files <- bam.files[c(1,2,4,5)]
-# bam.files
-
-sample1_reps <- length(dir(paste0(path_to_data_files), pattern = paste0("^", sample1, "\\..*\\.bam$"), full.names = T, ))
-
-sample2_reps <- length( dir(paste0(path_to_data_files), pattern = paste0("^", sample2, "\\..*\\.bam$"), full.names = T, ))
+sample1_reps <- length(bam1)
+sample2_reps <- length(bam2)
 
 celltype <- c(rep(sample1, sample1_reps), rep(sample2, sample2_reps))
 celltype
