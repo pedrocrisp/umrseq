@@ -270,11 +270,12 @@ bash 02b-filter-dups_sbatch.sh \
     ~/software/picard.jar \
     10:00:00 \
     40 \
-    AccountString
+    AccountString \
+    bai
 ```
 
 Arguments: `<sample_list> <bam_dir> <paired_end yes|no> <picard_jar>
-<walltime> <memory> <account>`. Picard `MarkDuplicates
+<walltime> <memory> <account> <index bai|csi>`. Picard `MarkDuplicates
 REMOVE_DUPLICATES=true`, then (PE only) bamtools keeps mapped, properly
 paired reads. Outputs in `<bam_dir>_filtered/`:
 
