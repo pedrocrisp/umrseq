@@ -82,6 +82,7 @@ library(rtracklayer)
 library(GenomicRanges)
 library(edgeR)
 library(statmod)
+library(Rsamtools)
 
 text_size_theme_8 <- theme(axis.text=element_text(size=8),
                            axis.title=element_text(size=8),
@@ -181,6 +182,30 @@ bam.files
 sample1_reps <- length(bam1)
 sample2_reps <- length(bam2)
 
+# Find the index for each BAM, whether .csi (large genomes, e.g. barley) or .bai.
+# Checks both naming styles: sample.bam.csi / sample.csi, sample.bam.bai / sample.bai.
+# If a BAM has both, .csi is used (it works for any chromosome size).
+find_bam_index <- function(bams) {
+  idx <- vapply(bams, function(b) {
+    stem <- sub("\\.bam$", "", b)
+    candidates <- c(paste0(b, ".csi"), paste0(stem, ".csi"),
+                    paste0(b, ".bai"), paste0(stem, ".bai"))
+    hit <- candidates[file.exists(candidates)]
+    if (length(hit) == 0) NA_character_ else hit[1]
+  }, character(1), USE.NAMES = FALSE)
+
+  if (anyNA(idx)) {
+    stop("No .csi or .bai index found for:\n  ",
+         paste(bams[is.na(idx)], collapse = "\n  "),
+         "\nCreate one with: samtools index -c <file.bam>   (-c = .csi, needed for chromosomes > 512 Mb)")
+  }
+  message("Using indexes:\n  ", paste(basename(idx), collapse = "\n  "))
+  idx
+}
+
+bam.index <- find_bam_index(bam.files)
+bam.list  <- Rsamtools::BamFileList(bam.files, index = bam.index)
+
 celltype <- c(rep(sample1, sample1_reps), rep(sample2, sample2_reps))
 celltype
 
@@ -191,7 +216,7 @@ param <- readParam(minq=10, discard=blacklist, pe="both", max.frag=500)
 
 # ## examine frag length
 # ## This take 5 mins or so - so i have commented it out for now to save time in debugging - UNCOMMENT TO RUN once rest of code is good
-# x <- correlateReads(bam.files, param=reform(param, dedup=TRUE)) 
+# x <- correlateReads(bam.list, param=reform(param, dedup=TRUE)) 
 # frag.len <- which.max(x) - 1
 # frag.len
 # # [1] 9 
@@ -211,14 +236,14 @@ param <- readParam(minq=10, discard=blacklist, pe="both", max.frag=500)
 # not sure what to use for average frag length because this isnt ChIP - using 50 for now, probably need to tune this variable or just use 0
 # default window spacing is 50bp
 ## this step takes a while
-win.data <- windowCounts(bam.files, param=param, width=as.double(bin_size), ext=50, spacing=as.double(window_spacing))
+win.data <- windowCounts(bam.list, param=param, width=as.double(bin_size), ext=50, spacing=as.double(window_spacing))
 win.data
 
 # Filter windows - these are the setting in the example, this filters windows that have less than 3x the average window coverage - seems reasonable
 # may need to tweak
 
 # this step takes a while
-bins <- windowCounts(bam.files, bin=TRUE, width=2000, param=param) 
+bins <- windowCounts(bam.list, bin=TRUE, width=2000, param=param)
 # identify windows to filter
 # filter.stat <- filterWindows(win.data, bins, type="global")
 filter.stat <- filterWindowsGlobal(win.data, bins)
@@ -600,7 +625,7 @@ write_csv(x = FC_summary, file = paste0(outFolder, "/", contrast, "_differential
 # win.data <- windowCounts(bam.files, param=param, width=as.double(bin_size), ext=50, spacing=as.double(window_spacing))
 # win.data
 
-out.ranges.sig.counts <- regionCounts(bam.files, regions=out.ranges.sig, ext=50, param=param)
+out.ranges.sig.counts <- regionCounts(bam.list, regions=out.ranges.sig, ext=50, param=param)
 coords=paste(as.vector(seqnames(out.ranges.sig.counts)),as.vector(start(out.ranges.sig.counts)-1),as.vector(end(out.ranges.sig.counts)),sep="_")
 
 head(colData(out.ranges.sig.counts))
