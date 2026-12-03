@@ -103,8 +103,6 @@ rm -v ${bam_dir}_filtered/${ID}_NoDup.bam
 # index
 samtools index ${bam_dir}_filtered/${ID}_sorted_NoDup_ProPairs.bam
 
-echo "done filtering"
-
 elif [ "$paired_end" == "no" ]
 then
 
@@ -142,10 +140,9 @@ samtools index -b ${bam_dir}_filtered/${ID}_sorted_NoDup_ProPairs.bam
 
 fi
 
-
-echo "done filtering"
-
 # Remove the temporary read-group BAM if one was made
 if [[ "$picard_in" == "$rg_bam" ]]; then
     rm -v "$rg_bam"
 fi
+
+echo "done filtering"
