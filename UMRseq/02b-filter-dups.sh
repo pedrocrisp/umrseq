@@ -49,8 +49,6 @@ cd analysis
 mkdir -p ${bam_dir}_filtered
 in_bam=${bam_dir}/${ID}_sorted.bam
 
-samtools sort -m ${mem}G ${bam_dir}/${ID}.bam -o ${in_bam}
-
 # ---- Check for read group; add one if missing ----
 
 rg_bam=${bam_dir}/${ID}_RG.bam
