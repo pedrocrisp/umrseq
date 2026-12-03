@@ -100,6 +100,14 @@ echo "paired reads"
 fq_1="${reads_folder}/${ID}_R1*.fq.gz"
 fq_2="${reads_folder}/${ID}_R2*.fq.gz"
 
+#  add read groups based on the fastq files
+HDR=$(zcat -f "$fq_1" | head -1)                     # @inst:run:FLOWCELL:LANE:tile:x:y 1:N:0:BARCODE
+FC=$(echo "$HDR"   | cut -d' ' -f1 | cut -d: -f3)
+LANE=$(echo "$HDR" | cut -d' ' -f1 | cut -d: -f4)
+BC=$(echo "$HDR"   | awk '{print $2}' | awk -F: '{print $NF}' | tr '+' '-')
+
+echo "RG: ID=${FC}.${LANE}  SM=${ID}  PU=${FC}.${LANE}.${BC}" >&2
+
 bowtie2 \
 -x $bt2_genome \
 --phred33 \
@@ -109,11 +117,20 @@ bowtie2 \
 -p $bt2_threads \
 -1 $fq_1 \
 -2 $fq_2 \
+--rg-id "${FC}.${LANE}" \
+--rg "SM:${SM}" --rg "PL:ILLUMINA" --rg "LB:${SM}" --rg "PU:${FC}.${LANE}.${BC}" \
 -S "$outsam"
 
 else
 echo "assuming single end"
 
+#  add read groups based on the fastq files
+HDR=$(zcat -f "$fastqs" | head -1)                     # @inst:run:FLOWCELL:LANE:tile:x:y 1:N:0:BARCODE
+FC=$(echo "$HDR"   | cut -d' ' -f1 | cut -d: -f3)
+LANE=$(echo "$HDR" | cut -d' ' -f1 | cut -d: -f4)
+BC=$(echo "$HDR"   | awk '{print $2}' | awk -F: '{print $NF}' | tr '+' '-')
+
+echo "RG: ID=${FC}.${LANE}  SM=${ID}  PU=${FC}.${LANE}.${BC}" >&2
 bowtie2 \
 -x $bt2_genome \
 --phred33 \
@@ -122,6 +139,8 @@ bowtie2 \
 -X 2000 \
 -p $bt2_threads \
 -U $fastqs \
+--rg-id "${FC}.${LANE}" \
+--rg "SM:${SM}" --rg "PL:ILLUMINA" --rg "LB:${SM}" --rg "PU:${FC}.${LANE}.${BC}" \
 -S "$outsam"
 
 fi
