@@ -76,17 +76,16 @@ then
 ########## Run #################
 
 #mark duplicates
-#requires sorted input - using samtools sort in bsmap step (co-ordinate sorted)
+# requires sorted picard should check the bam header
 # if co-ordinate sorted then pairs where the mate is unmapped or has secondary alignment are not marked as duplicate
-# ASSUME_SORTED=true because sorting performed with samtools but samtools doesnt seem to add this flag to the header
-#picard command line has changed:
+# legacy picard command line for backward compatibility:
 $RUN_PICARD MarkDuplicates \
--I "$picard_in" \
--O ${bam_dir}_filtered/${ID}_NoDup.bam \
--M ${bam_dir}_filtered/${ID}_NoDupMetrics.txt \
--ASSUME_SORT_ORDER coordinate \
--CREATE_INDEX false \
--REMOVE_DUPLICATES true
+I=${picard_in} \
+O=${bam_dir}_filtered/${ID}_NoDup.bam \
+M=${bam_dir}_filtered/${ID}_NoDupMetrics.txt \
+ASSUME_SORT_ORDER=coordinate \
+CREATE_INDEX=false \
+REMOVE_DUPLICATES=true
 
 # keep properly paired reads using bamtools package
 # note that some reads marked as properly paired by bsmap actually map to different chromosomes
@@ -111,12 +110,12 @@ then
 
 # remove duplicate
 $RUN_PICARD MarkDuplicates \
--I $"picard_in" \
--O ${bam_dir}_filtered/${ID}_sorted_NoDup.bam \
--M ${bam_dir}_filtered/${ID}_NoDupMetrics.txt \
--ASSUME_SORT_ORDER coordinate \
--CREATE_INDEX false \
--REMOVE_DUPLICATES true
+I=${picard_in} \
+O=${bam_dir}_filtered/${ID}_sorted_NoDup.bam \
+M=${bam_dir}_filtered/${ID}_NoDupMetrics.txt \
+ASSUME_SORT_ORDER=coordinate \
+CREATE_INDEX=false \
+REMOVE_DUPLICATES=true
 
 # rename to keep script naming convention consistent
 mv ${bam_dir}_filtered/${ID}_sorted_NoDup.bam ${bam_dir}_filtered/${ID}_sorted_NoDup_ProPairs.bam
