@@ -38,6 +38,7 @@ Script trios, run in order:
 - `40-SNP_call_sbatch.sh` -> `40-SNP_call.sh` (array job, step 1)
 - `40b-SNP_missingness_sbatch.sh` -> `40b-SNP_missingness.sh` (single job, optional QC between steps 1 and 2)
 - `41-SNP_filter_sbatch.sh` -> `41-SNP_filter.sh` (array job, step 2)
+- `41b-SNP_filter_identity_sbatch.sh` -> `41b-SNP_filter_identity.sh` (array job, alternative step 2 with depth masking)
 - `42-SNP_merge_sbatch.sh` -> `42-SNP_merge.sh` -> `42-SNP_remove_hets.py` (single job, step 3)
 
 Each `_sbatch.sh` script checks its inputs, creates a timestamped log folder
@@ -192,6 +193,51 @@ small cohort). Also keeps biallelic SNPs only (`-m2 -M2 -v snps`).
 
 To compare thresholds, re-run with a different `output_dir` - step 1 doesn't
 need repeating.
+
+## Step 2 (alternative): filtering with depth masking (array job)
+
+Use instead of `41-SNP_filter` when low-depth genotype calls are a concern,
+or when a real variant may be carried by only a small group of samples - for
+example checking that inbred lines and seed lots match their labels and
+looking for introgressions, where a minor allele frequency filter would
+remove variants private to one seed lot.
+
+```bash
+bash 41b-SNP_filter_identity_sbatch.sh \
+    regions.txt \
+    ./snps_raw \
+    ./snps_filtered_dp5 \
+    30 \
+    5 \
+    0.1 \
+    3 \
+    none \
+    2:00:00 \
+    8 \
+    AccountString
+```
+
+Arguments: `<regions_list> <input_dir> <output_dir> <min_qual> <min_dp>
+<max_missing> <min_mac> <exclude_samples|none> <walltime> <memory> <account>`.
+
+Filters applied, in order:
+
+1. remove the samples listed in `exclude_samples` (one name per line, e.g.
+   poor samples found with `40b-SNP_missingness`), or `none` to keep all
+2. biallelic SNPs with `QUAL >= min_qual`
+3. set genotypes with `FORMAT/DP < min_dp` to missing
+4. remove sites where more than `max_missing` of samples are missing,
+   counted after step 3
+5. minor allele count `>= min_mac`, counted in allele copies (a homozygous
+   sample counts 2, a het 1). `3` means the minor allele is seen in at
+   least 2 samples, which removes single-sample errors but keeps variants
+   shared by a group of samples. `0` turns it off
+
+Use `40b-SNP_missingness` first to choose `min_dp`, `max_missing` and which
+samples to exclude. Outputs have the same names as step 2
+(`<region>.filtered.vcf.gz` + `.csi`), so pass this `output_dir` to step 3 as
+its `input_dir`. The number of samples, and sites before and after
+filtering, are printed to each task's stdout log.
 
 ## Step 3: merge regions and remove het sites (single job)
 
