@@ -17,7 +17,9 @@ lines are passed through unchanged. Kept/removed counts go to stderr.
 --no-hom-gt-het turns off rule 1, for checking line identity or looking for
 outcrosses/introgressions, where a group of samples (e.g. one seed lot) can
 be het at sites where every other sample is hom-ref. To keep those sites,
-also set --min-hom-alt-frac 0, since they have no hom-alt calls.
+also pass a negative --min-hom-alt-frac (e.g. -1), since they have no
+hom-alt calls. The fraction thresholds are strictly 'above', so 0 still
+requires at least one call; a negative value turns that check off.
 
 Adapted from remove_hets.py (original author: Agnieszka A. Golicz) - same
 logic and default thresholds, with the thresholds exposed as flags.

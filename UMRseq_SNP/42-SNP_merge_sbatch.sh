@@ -26,7 +26,8 @@ Arguments:
   hom_gt_het          - Optional. 'yes' (default) also requires more hom-alt than het calls at each site.
                          'no' turns this off - for checking line identity or finding outcrosses/introgressions,
                          where a group of samples can be het at sites where every other sample is hom-ref
-                         (also set min_hom_alt_frac to 0 to keep those sites)
+                         (also set min_hom_alt_frac to -1 to keep those sites - the fraction thresholds
+                         are strictly 'above', so 0 still requires at least one hom-alt call)
 
 This is step 3 of the UMR-seq SNP calling module: it concatenates every
 region's filtered SNPs into one VCF, then removes sites with too many

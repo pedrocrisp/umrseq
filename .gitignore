@@ -1,3 +1,5 @@
 .claude/
 7.call_snps
 .DS_Store
+__pycache__/
+*.pyc

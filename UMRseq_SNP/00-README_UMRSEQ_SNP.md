@@ -206,7 +206,7 @@ remove variants private to one seed lot.
 bash 41b-SNP_filter_identity_sbatch.sh \
     regions.txt \
     ./snps_raw \
-    ./snps_filtered_dp5 \
+    ./snps_filtered_identity \
     30 \
     5 \
     0.1 \
@@ -257,12 +257,13 @@ bash 42-SNP_merge_sbatch.sh \
 
 Arguments: `<regions_list> <input_dir> <output_dir> <out_prefix>
 <max_het_frac> <min_hom_alt_frac> <min_hom_ref_frac> <walltime> <memory>
-<account>`.
+<account> [hom_gt_het]`.
 
 Concatenates every region's filtered VCF in `regions.txt` order, then runs
 `42-SNP_remove_hets.py`, which keeps only sites where:
 
-1. homozygous-alt (`1/1`) calls outnumber heterozygous (`0/1`) calls,
+1. homozygous-alt (`1/1`) calls outnumber heterozygous (`0/1`) calls
+   (unless `hom_gt_het` is `no`),
 2. het calls are below `max_het_frac` of samples (suggested `0.1`),
 3. hom-alt calls are above `min_hom_alt_frac` of samples (suggested `0.05`), and
 4. hom-ref (`0/0`) calls are above `min_hom_ref_frac` of samples (suggested `0.05`).
@@ -273,6 +274,42 @@ mis-mapping between paralogues or subgenomes rather than true
 heterozygosity. The suggested thresholds are the original `remove_hets.py`
 values; adjust them for your material (e.g. raise `max_het_frac` for
 outcrossing species).
+
+The thresholds are strictly "above"/"below", so a `min_hom_alt_frac` or
+`min_hom_ref_frac` of `0` still requires at least one such call; pass a
+negative value (e.g. `-1`) to turn that check off.
+
+### Checking line identity and introgressions
+
+`hom_gt_het` is an optional last argument: `yes` (the default, the original
+behaviour) or `no`. Rule 1 and `min_hom_alt_frac` remove sites where a group
+of samples is het and everyone else is hom-ref - exactly the pattern of an
+outcrossed seed lot or a still-segregating introgression. When checking that
+inbred lines and seed lots match their labels, turn both off and rely on
+`max_het_frac` to remove paralogue artefacts (het across many samples of
+every line):
+
+```bash
+bash 42-SNP_merge_sbatch.sh \
+    regions.txt \
+    ./snps_filtered_identity \
+    ./snps_merged_identity \
+    all_samples \
+    0.2 \
+    -1 \
+    0 \
+    4:00:00 \
+    8 \
+    AccountString \
+    no
+```
+
+Set `max_het_frac` above the fraction of samples in your smallest group of
+interest (e.g. one seed lot), so a fully het lot survives, but below the het
+fraction of paralogue sites. Use with step 2's output from
+`41b-SNP_filter_identity` (whose minor allele count filter replaces the
+`min_hom_alt_frac`/`min_hom_ref_frac` checks for removing near-monomorphic
+sites).
 
 # Outputs
 

@@ -6,7 +6,7 @@ usage="USAGE:
 bash 41b-SNP_filter_identity_sbatch.sh <regions_list.txt> <input_dir> <output_dir> <min_qual> <min_dp> <max_missing> <min_mac> <exclude_samples.txt|none> <walltime> <memory> <account_department>
 
 Example:
-bash 41b-SNP_filter_identity_sbatch.sh regions.txt ./snps_raw ./snps_filtered_dp5 30 5 0.1 3 none 2:00:00 8 AccountString
+bash 41b-SNP_filter_identity_sbatch.sh regions.txt ./snps_raw ./snps_filtered_identity 30 5 0.1 3 none 2:00:00 8 AccountString
 
 Arguments:
   regions_list.txt    - Same regions list used for step 1 (40-SNP_call), one array task per line
