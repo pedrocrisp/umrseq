@@ -5,13 +5,19 @@ Remove SNP sites with too many heterozygous calls.
 Reads a VCF (a file path, or '-' for stdin) and writes to stdout only the
 sites where, counting each sample's genotype (GT, first FORMAT field):
 
-  1. homozygous-alt (1/1) calls outnumber heterozygous (0/1) calls,
+  1. homozygous-alt (1/1) calls outnumber heterozygous (0/1) calls
+     (skipped with --no-hom-gt-het),
   2. heterozygous calls are below --max-het-frac of all samples,
   3. homozygous-alt calls are above --min-hom-alt-frac of all samples, and
   4. homozygous-ref (0/0) calls are above --min-hom-ref-frac of all samples.
 
 Fractions are of all samples, including missing (./.) genotypes. Header
 lines are passed through unchanged. Kept/removed counts go to stderr.
+
+--no-hom-gt-het turns off rule 1, for checking line identity or looking for
+outcrosses/introgressions, where a group of samples (e.g. one seed lot) can
+be het at sites where every other sample is hom-ref. To keep those sites,
+also set --min-hom-alt-frac 0, since they have no hom-alt calls.
 
 Adapted from remove_hets.py (original author: Agnieszka A. Golicz) - same
 logic and default thresholds, with the thresholds exposed as flags.
@@ -27,6 +33,8 @@ def main():
     parser.add_argument("--max-het-frac", type=float, default=0.1)
     parser.add_argument("--min-hom-alt-frac", type=float, default=0.05)
     parser.add_argument("--min-hom-ref-frac", type=float, default=0.05)
+    parser.add_argument("--no-hom-gt-het", action="store_true",
+                        help="don't require hom-alt calls to outnumber het calls")
     args = parser.parse_args()
 
     fh = sys.stdin if args.vcf == "-" else open(args.vcf)
@@ -51,7 +59,7 @@ def main():
             elif gt == "0/0":
                 hom_ref += 1
             total += 1
-        if (hom_alt > het
+        if ((args.no_hom_gt_het or hom_alt > het)
                 and het / total < args.max_het_frac
                 and hom_alt / total > args.min_hom_alt_frac
                 and hom_ref / total > args.min_hom_ref_frac):

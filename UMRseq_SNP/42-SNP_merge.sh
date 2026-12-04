@@ -55,17 +55,24 @@ bcftools index "$MERGED_VCF"
 
 echo "Removing het sites at $(date)"
 
-# keeps sites where hom-alt > het calls, and (as fractions of all samples):
+# keeps sites where hom-alt > het calls (unless HOM_GT_HET=no), and (as fractions of all samples):
 # --max-het-frac       het calls below this      (suggested: 0.1)
 # --min-hom-alt-frac   hom-alt calls above this  (suggested: 0.05)
 # --min-hom-ref-frac   hom-ref calls above this  (suggested: 0.05)
+# --no-hom-gt-het     don't require hom-alt > het calls (HOM_GT_HET=no)
 # thresholds are passed from 42-SNP_merge_sbatch.sh
-echo "Het filter: max het frac $MAX_HET_FRAC, min hom-alt frac $MIN_HOM_ALT_FRAC, min hom-ref frac $MIN_HOM_REF_FRAC"
+if [ "$HOM_GT_HET" == "no" ]; then
+    HOM_GT_HET_OPT=(--no-hom-gt-het)
+else
+    HOM_GT_HET_OPT=()
+fi
+echo "Het filter: max het frac $MAX_HET_FRAC, min hom-alt frac $MIN_HOM_ALT_FRAC, min hom-ref frac $MIN_HOM_REF_FRAC, require hom-alt > het: $HOM_GT_HET"
 bcftools view "$MERGED_VCF" | \
 python3 ${SCRIPT_DIR}/42-SNP_remove_hets.py - \
     --max-het-frac $MAX_HET_FRAC \
     --min-hom-alt-frac $MIN_HOM_ALT_FRAC \
-    --min-hom-ref-frac $MIN_HOM_REF_FRAC | \
+    --min-hom-ref-frac $MIN_HOM_REF_FRAC \
+    ${HOM_GT_HET_OPT[@]+"${HOM_GT_HET_OPT[@]}"} | \
 bcftools view -Oz -o "$NOHET_VCF" -
 bcftools index "$NOHET_VCF"
 

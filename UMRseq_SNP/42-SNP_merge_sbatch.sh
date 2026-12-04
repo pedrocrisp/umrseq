@@ -3,7 +3,7 @@
 set -xeuo pipefail
 
 usage="USAGE:
-bash 42-SNP_merge_sbatch.sh <regions_list.txt> <input_dir> <output_dir> <out_prefix> <max_het_frac> <min_hom_alt_frac> <min_hom_ref_frac> <walltime> <memory> <account_department>
+bash 42-SNP_merge_sbatch.sh <regions_list.txt> <input_dir> <output_dir> <out_prefix> <max_het_frac> <min_hom_alt_frac> <min_hom_ref_frac> <walltime> <memory> <account_department> [hom_gt_het: yes|no]
 
 Example:
 bash 42-SNP_merge_sbatch.sh regions.txt ./snps_filtered ./snps_merged all_samples 0.1 0.05 0.05 4:00:00 8 AccountString
@@ -19,11 +19,14 @@ Arguments:
                          (suggested: 0.05)
   min_hom_ref_frac    - Het filter: keep sites where hom-ref (0/0) calls are above this fraction of samples
                          (suggested: 0.05)
-                         Sites must also have more hom-alt than het calls. Fractions are of all samples,
-                         including missing genotypes
+                         Fractions are of all samples, including missing genotypes
   walltime            - Job walltime (HH:MM:SS format)
   memory              - Memory in GB for the job
   account_department  - SLURM account/department name
+  hom_gt_het          - Optional. 'yes' (default) also requires more hom-alt than het calls at each site.
+                         'no' turns this off - for checking line identity or finding outcrosses/introgressions,
+                         where a group of samples can be het at sites where every other sample is hom-ref
+                         (also set min_hom_alt_frac to 0 to keep those sites)
 
 This is step 3 of the UMR-seq SNP calling module: it concatenates every
 region's filtered SNPs into one VCF, then removes sites with too many
@@ -44,6 +47,7 @@ min_hom_ref_frac=$7
 walltime=$8
 mem=$9
 account_department=${10}
+hom_gt_het=${11:-yes}
 
 if [ "$#" -lt "10" ]
 then
@@ -54,7 +58,13 @@ echo "Merging filtered SNPs for regions listed in '$regions_list'"
 echo "Input directory: '$input_dir'"
 echo "Output directory: '$output_dir'"
 echo "Output prefix: '$out_prefix'"
-echo "Het filter: max het frac '$max_het_frac', min hom-alt frac '$min_hom_alt_frac', min hom-ref frac '$min_hom_ref_frac'"
+echo "Het filter: max het frac '$max_het_frac', min hom-alt frac '$min_hom_alt_frac', min hom-ref frac '$min_hom_ref_frac', require hom-alt > het: '$hom_gt_het'"
+fi
+
+#check hom_gt_het is yes or no
+if [ "$hom_gt_het" != "yes" ] && [ "$hom_gt_het" != "no" ]; then
+    echo "ERROR: hom_gt_het must be 'yes' or 'no' (got '$hom_gt_het')"
+    exit -1
 fi
 
 #check inputs exist
@@ -109,7 +119,7 @@ sbatch \
 --mem ${mem}gb \
 -o ${log_folder}/${step}_o_%j \
 -e ${log_folder}/${step}_e_%j \
---export REGIONS_LIST=${regions_list},INPUT_DIR=${input_dir},OUTPUT_DIR=${output_dir},OUT_PREFIX=${out_prefix},MAX_HET_FRAC=${max_het_frac},MIN_HOM_ALT_FRAC=${min_hom_alt_frac},MIN_HOM_REF_FRAC=${min_hom_ref_frac},SCRIPT_DIR=${scriptdir} \
+--export REGIONS_LIST=${regions_list},INPUT_DIR=${input_dir},OUTPUT_DIR=${output_dir},OUT_PREFIX=${out_prefix},MAX_HET_FRAC=${max_het_frac},MIN_HOM_ALT_FRAC=${min_hom_alt_frac},MIN_HOM_REF_FRAC=${min_hom_ref_frac},HOM_GT_HET=${hom_gt_het},SCRIPT_DIR=${scriptdir} \
 --account $account_department \
 $script_to_sbatch
 
