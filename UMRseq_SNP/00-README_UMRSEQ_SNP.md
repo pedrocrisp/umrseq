@@ -36,6 +36,7 @@ Three steps, run one after the other:
 Script trios, run in order:
 
 - `40-SNP_call_sbatch.sh` -> `40-SNP_call.sh` (array job, step 1)
+- `40b-SNP_missingness_sbatch.sh` -> `40b-SNP_missingness.sh` (single job, optional QC between steps 1 and 2)
 - `41-SNP_filter_sbatch.sh` -> `41-SNP_filter.sh` (array job, step 2)
 - `42-SNP_merge_sbatch.sh` -> `42-SNP_merge.sh` -> `42-SNP_remove_hets.py` (single job, step 3)
 
@@ -117,6 +118,52 @@ chromosome across hundreds of samples can take many hours - test with a few
 regions first.
 
 Wait for every array task to finish successfully (`squeue --me`), then:
+
+## Optional: check missingness before filtering (single job)
+
+```bash
+bash 40b-SNP_missingness_sbatch.sh \
+    regions.txt \
+    ./snps_raw \
+    ./snps_missingness \
+    30 \
+    5 \
+    4:00:00 \
+    16 \
+    AccountString
+```
+
+Arguments: `<regions_list> <input_dir> <output_dir> <min_qual> <min_dp>
+<walltime> <memory> <account>`.
+
+Combines every region's raw VCF from step 1 into one VCF of biallelic SNPs
+with `QUAL >= min_qual`, then makes a depth-masked copy where genotypes with
+`FORMAT/DP < min_dp` are set to missing (`bcftools +setGT`). For both
+versions it reports:
+
+- **per-sample missingness** - fraction of sites with no genotype call in
+  each sample. Samples far above the rest are usually low-coverage libraries;
+  consider removing them before filtering sites. With UMR-seq, missingness
+  can also differ between tissues or developmental stages, because coverage
+  follows unmethylated regions
+- **sites passing each missing data threshold** (`0.05` to `0.5`, plus all
+  sites) - use this to choose `max_missing` for step 2
+
+Outputs in `output_dir`:
+
+- `raw_snps.q<min_qual>.vcf.gz` (+ `.csi`) - all regions, biallelic SNPs, QUAL filtered
+- `raw_snps.q<min_qual>.dp<min_dp>.vcf.gz` (+ `.csi`) - the same with low-depth genotypes set to missing
+- `sample_missingness.q<min_qual>.dp<min_dp>.tsv` - per sample: missing count
+  and fraction before and after depth masking, worst first
+- `site_missingness_thresholds.q<min_qual>.dp<min_dp>.tsv` - sites kept at
+  each `max_missing` threshold, before and after depth masking
+- `raw_vcf_list.txt`, `vcf_samples.txt` - region VCFs combined, and sample order
+
+Both tables and the 20 worst samples are also printed to the job stdout log.
+Re-run with different `min_qual`/`min_dp` into the same `output_dir` - the
+file names include both values, so runs don't overwrite each other. Joint
+VCFs for large cohorts can be big; delete the two VCFs once you have chosen
+your thresholds if space is tight.
 
 ## Step 2: per-region filtering (array job)
 
