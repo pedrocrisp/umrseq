@@ -38,7 +38,7 @@ Script trios, run in order:
 - `40-SNP_call_sbatch.sh` -> `40-SNP_call.sh` (array job, step 1)
 - `40b-SNP_missingness_sbatch.sh` -> `40b-SNP_missingness.sh` (single job, optional QC between steps 1 and 2)
 - `41-SNP_filter_sbatch.sh` -> `41-SNP_filter.sh` (array job, step 2)
-- `41b-SNP_filter_identity_sbatch.sh` -> `41b-SNP_filter_identity.sh` (array job, alternative step 2 with depth masking)
+- `41b-SNP_filter_identity_sbatch.sh` -> `41b-SNP_filter_identity.sh` (array job, alternative step 2 with depth masking), then `41b-SNP_filter_identity_report.sh` (single job, per-sample missing data report; submitted automatically)
 - `42-SNP_merge_sbatch.sh` -> `42-SNP_merge.sh` -> `42-SNP_remove_hets.py` (single job, step 3)
 
 Each `_sbatch.sh` script checks its inputs, creates a timestamped log folder
@@ -239,6 +239,16 @@ samples to exclude. Outputs have the same names as step 2
 its `input_dir`. The number of samples, and sites before and after
 filtering, are printed to each task's stdout log.
 
+The wrapper also submits a report job that starts once every array task has
+succeeded (if any task fails, it is cancelled). It writes
+`sample_missingness_filtered.tsv`: for each sample, its number of missing
+genotypes among the filtered SNPs, worst sample first. Its stdout log shows
+the median and the 20 worst samples. This measures missing data on the sites
+used downstream, unlike the 40b table, which counts every raw site. Samples
+far above the median (e.g. missing more than 30-50% of filtered sites) are
+candidates for `exclude_samples`. Removing them lets more sites pass
+`max_missing`, so re-run 41b after updating the list.
+
 ## Step 3: merge regions and remove het sites (single job)
 
 ```bash
@@ -321,6 +331,14 @@ sites).
 **Step 2** (in step 2's `output_dir`): `<region>.filtered.vcf.gz` (+ `.csi`)
 - biallelic SNPs passing the missing data and MAF filters. Site counts before
 and after filtering are printed to the job stdout log.
+
+**Step 2 alternative, 41b** (in its `output_dir`): `<region>.filtered.vcf.gz`
+(+ `.csi`) as above, plus:
+
+- `<region>.sample_missing.tsv` - per-sample sites and missing genotypes in
+  that region (no header; input to the report)
+- `sample_missingness_filtered.tsv` - `sample`, `n_sites`, `n_missing`,
+  `frac_missing` across all regions, worst sample first
 
 **Step 3** (in step 3's `output_dir`):
 

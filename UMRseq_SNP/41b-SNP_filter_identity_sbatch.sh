@@ -30,7 +30,9 @@ depth masking, sample removal and a minor allele count filter in place of the
 minor allele frequency filter - suited to checking line identity and
 introgressions, where a real variant may be carried by only a small group of
 samples. Writes '<region>.filtered.vcf.gz' like step 2, so step 3
-(42-SNP_merge) runs on its output_dir unchanged.
+(42-SNP_merge) runs on its output_dir unchanged. A second job runs after
+the array and writes 'sample_missingness_filtered.tsv': each sample's
+missing genotypes in the filtered SNPs, worst first.
 Only run this once every step 1 array task has completed successfully."
 
 #define step in the pipeline - should be the same name as the script
@@ -126,7 +128,8 @@ fi
 #submit sbatch and pass args
 #-o and -e pass the file locations for std out/error
 #--export additional variables to pass to the sbatch script including the array list and the dir structures
-sbatch --array $sbatch_t \
+#--parsable prints just the job ID, so the report job below can wait for it
+array_job_id=$(sbatch --parsable --array $sbatch_t \
 -t ${walltime} \
 -N 1 \
 -n 1 \
@@ -136,8 +139,30 @@ sbatch --array $sbatch_t \
 -e ${log_folder}/${step}_e_%A_%a \
 --export REGIONS_LIST=${regions_list},INPUT_DIR=${input_dir},OUTPUT_DIR=${output_dir},MIN_QUAL=${min_qual},MIN_DP=${min_dp},MAX_MISSING=${max_missing},MIN_MAC=${min_mac},EXCLUDE_SAMPLES=${exclude_samples} \
 --account $account_department \
-$script_to_sbatch
+$script_to_sbatch)
+#strip the cluster name if sbatch added one ('<id>;<cluster>')
+array_job_id=${array_job_id%%;*}
+echo "Filter array job ID: $array_job_id"
+
+#per-sample missing data report, combining every region; runs once all array tasks succeed
+#--kill-on-invalid-dep=yes cancels it if any array task fails, rather than leaving it pending
+report_script=${scriptdir}/${step}_report.sh
+cat $report_script > ${log_folder}/report_script.log
+sbatch \
+--dependency=afterok:${array_job_id} \
+--kill-on-invalid-dep=yes \
+-t 1:00:00 \
+-N 1 \
+-n 1 \
+--cpus-per-task 1 \
+--mem 2gb \
+-o ${log_folder}/${step}_report_o_%j \
+-e ${log_folder}/${step}_report_e_%j \
+--export REGIONS_LIST=${regions_list},OUTPUT_DIR=${output_dir} \
+--account $account_department \
+$report_script
 
 echo ""
 echo "Jobs submitted! Monitor with: squeue --me"
 echo "Check logs in: $log_folder"
+echo "Per-sample missing data report (once all regions finish): ${output_dir}/sample_missingness_filtered.tsv"
