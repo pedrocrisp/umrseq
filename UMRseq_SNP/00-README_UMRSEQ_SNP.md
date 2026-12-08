@@ -40,6 +40,7 @@ Script trios, run in order:
 - `41-SNP_filter_sbatch.sh` -> `41-SNP_filter.sh` (array job, step 2)
 - `41b-SNP_filter_identity_sbatch.sh` -> `41b-SNP_filter_identity.sh` (array job, alternative step 2 with depth masking), then `41b-SNP_filter_identity_report.sh` (single job, per-sample missing data report; submitted automatically)
 - `42-SNP_merge_sbatch.sh` -> `42-SNP_merge.sh` -> `42-SNP_remove_hets.py` (single job, step 3)
+- `43-SNP_gtcheck_sbatch.sh` -> `43-SNP_gtcheck.sh` -> `43-SNP_gtcheck_heatmap.R` (single job, optional sample identity check after step 3)
 
 Each `_sbatch.sh` script checks its inputs, creates a timestamped log folder
 (`logs/<YYYYMMDD-HHMMSS>_<step>/`) with a copy of the scripts and input lists,
@@ -58,6 +59,8 @@ analysis with these SNPs, see `43-UMR_calls_to_vcf` in
   module version changes) - no conda environment needed
 - `python3` for step 3 (3.6+, standard library only - whichever `python3` is
   on your `PATH`, e.g. the system `/usr/bin/python3` or your own conda's)
+- R for `43-SNP_gtcheck`, loaded with `module load r/4.4.2-gfbf-2024a`
+  (base R only, no packages to install)
 - The reference fasta used for `02-bowtie2`, with a `.fai` index
   (`samtools faidx genome.fa`).
 - Indexed BAMs (`.bai` or `.csi`) - `02b-filter-dups` writes `.bai` indexes.
@@ -321,6 +324,72 @@ fraction of paralogue sites. Use with step 2's output from
 `min_hom_alt_frac`/`min_hom_ref_frac` checks for removing near-monomorphic
 sites).
 
+## Optional: check sample identity with gtcheck (single job)
+
+Compares every pair of samples with `bcftools gtcheck`. For each pair it
+counts the genotypes that differ, at sites where both samples are called,
+and divides by the sites compared to get a **discordance** (fraction of
+differing genotypes). Samples of the same inbred line should be near 0
+(genotyping error only); different lines are far apart. Because each pair is
+compared only where both are called, samples with a lot of missing data are
+still comparable, just on fewer sites.
+
+```bash
+bash 43-SNP_gtcheck_sbatch.sh \
+    ./snps_merged_identity/all_samples.snps.nohet.vcf.gz \
+    ./snps_gtcheck \
+    all_samples \
+    sample_groups.tsv \
+    1000 \
+    2:00:00 \
+    8 \
+    AccountString
+```
+
+Arguments: `<input.vcf.gz> <output_dir> <out_prefix> <sample_groups.tsv|none>
+<min_sites> <walltime> <memory> <account>`.
+
+- `sample_groups.tsv` - tab-separated, with a header line and columns
+  `sample` and `group` (e.g. the line each sample is labelled as). Other
+  columns are ignored, and samples missing from the file are reported as
+  `unassigned`. Use `none` to skip the group checks:
+
+  ```
+  sample	group
+  So_3a	Line1
+  So_4a	Line1
+  OS0694-005_Leaf	Line2
+  ```
+
+- `min_sites` - pairs compared at fewer sites than this are treated as
+  unknown (e.g. `1000`).
+
+`43-SNP_gtcheck_heatmap.R` then writes the discordance matrix, a clustered
+heatmap and a per-sample summary. With a groups file, each sample gets a
+`status`:
+
+- `OK` - closest to its own group
+- `CHECK_closer_to_<group>` - closer to another group than its own: a
+  possible sample swap or mislabelled seed lot
+- `CHECK_intermediate_with_<group>` - closest to its own group, but its
+  discordance to its own group is more than 0.2 of that to the closest other
+  group (`own_to_other_ratio`; correct samples are near 0): a possible
+  mixture, outcross or contaminated sample
+- `NO_GROUP_MATES`, `TOO_FEW_SITES`, `UNASSIGNED` - could not be checked
+
+Problem samples are listed first in the summary and printed to the job
+stdout log, with the group x group median discordance. The heatmap PDF has
+the full scale on page 1 (lines should form clear blocks, and a swapped
+sample sits in another line's block), and a scale capped at 0.05 on page 2
+to show structure within lines (seed lots, partial introgressions). Page 3
+has the colour keys. The 0.2 ratio and 0.05 cap are set at the top of the R
+script.
+
+gtcheck gives one genome-wide number per pair, so a small introgression only
+raises a sample's discordance to its own line slightly. Use page 2 and
+`own_to_other_ratio` to spot candidates, then check them along the
+chromosomes.
+
 # Outputs
 
 **Step 1** (in step 1's `output_dir`):
@@ -349,6 +418,21 @@ and after filtering are printed to the job stdout log.
 
 SNP counts for both VCFs are printed to the job stdout log, and the het
 filter's kept/removed counts to the stderr log.
+
+**gtcheck, 43** (in its `output_dir`):
+
+- `<out_prefix>.gtcheck.txt` - raw `bcftools gtcheck` output
+- `<out_prefix>.gtcheck_pairs.tsv` - `sample1`, `sample2`, `n_diff`,
+  `n_sites` for every pair
+- `<out_prefix>.discordance_matrix.tsv` - sample x sample fraction of
+  differing genotypes (`NA` = fewer than `min_sites` compared)
+- `<out_prefix>.sample_summary.tsv` - per sample: 3 nearest samples and, with
+  groups, median discordance to its own and the closest other group,
+  `own_to_other_ratio`, `best_group` and `status`; problem samples first
+- `<out_prefix>.group_discordance.tsv` - group x group median discordance
+  (with groups only)
+- `<out_prefix>.heatmap.pdf` - clustered heatmaps (full and capped scale) and
+  colour keys
 
 # Changes from the original scripts
 
