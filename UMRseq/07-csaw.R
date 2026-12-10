@@ -685,8 +685,14 @@ write_csv(x = counts.tbl.norm, file = paste0(outFolder, "/", contrast, "_differe
 # contrast <- "B73vMo17"
 # outFolder <- (paste0("csaw/", contrast))
 
+head(sample1)
+head(sample2)
+
 s1 <- sym(sample1)
 s2 <- sym(sample2)
+
+head(s1)
+head(s2)
 
 g <- ggplot(counts.tbl.norm, aes(x=log2(!!s1), y=log2(!!s2))) + 
   geom_point(size=0.2) +
