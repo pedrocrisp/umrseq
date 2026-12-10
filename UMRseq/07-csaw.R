@@ -151,11 +151,11 @@ blacklist <- gr_obj
 # files must start sample group follow by "." eg "morex.1", "morex.2"
 # this prevent errors from similar samples with different suffix eg "RGTplant" and "RGTplant_callus"
 # Find BAMs named <sample><. or _><rep number>[<. or _>anything].bam
-# Matches:  RGT_DLA_0dpi_5_sorted.bam, RGT_DLA_0dpi.5.bam, morex.1.bam
+# Matches:  RGT_DLA_0dpi_5_sorted.bam, RGT_DLA_0dpi.5.bam, morex.1.bam, RGT_DLA_0dpi_R5_sorted.bam
 # Rejects:  RGT_DLA_0dpi_callus_1.bam (no number straight after the sample)
 find_bams <- function(sample) {
-  pat <- paste0("^", str_escape(sample), "[._][0-9]+([._].*)?\\.bam$")
-  dir(path_to_data_files, pattern = pat, full.names = TRUE)
+pat <- paste0("^", str_escape(sample), "[._][Rr]?[0-9]+([._].*)?\\.bam$")
+dir(path_to_data_files, pattern = pat, full.names = TRUE)
 }
 
 # strip stray whitespace / Windows \r that would break matching
