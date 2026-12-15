@@ -103,7 +103,7 @@ bamCoverage \
 # skip zeros (can impute later if needed)
 bamCoverage \
 --bam $bam_dir/${ID}_sorted.bam \
--o ${bam_dir}_hacked_100bp_tiles/${ID}.bed \
+-o ${bam_dir}_hacked_100bp_tiles/${ID}.bedGraph \
 --binSize 100 \
 --normalizeUsing CPM \
 --extendReads \
@@ -116,7 +116,7 @@ bamCoverage \
 # --blackListFileName $blacklist is not used in this step as behavour is untested - would it skip an entire Mb tile if it had a 100bp of blacklisted bps???
 bamCoverage \
 --bam $bam_dir/${ID}_sorted.bam \
--o ${bam_dir}_hacked_big_tiles/${ID}_1Mb.bed \
+-o ${bam_dir}_hacked_big_tiles/${ID}_1Mb.bedGraph \
 --binSize 1000000 \
 --normalizeUsing CPM \
 --extendReads \
@@ -127,7 +127,7 @@ bamCoverage \
 # --blackListFileName $blacklist is not used in this step as behavour is untested - would it skip an entire Mb tile if it had a 100bp of blacklisted bps???
 bamCoverage \
 --bam $bam_dir/${ID}_sorted.bam \
--o ${bam_dir}_hacked_big_tiles/${ID}_1000bin.bed \
+-o ${bam_dir}_hacked_big_tiles/${ID}_1000bin.bedGRaph \
 --binSize 1000 \
 --normalizeUsing CPM \
 --extendReads \
