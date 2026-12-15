@@ -26,6 +26,12 @@ bin_size <- args[6]
 bin_size
 window_spacing <- args[7]
 window_spacing
+# metadata table: one row per BAM, columns sample, group, replicate
+sample_metadata_file <- args[8]
+sample_metadata_file
+# text after the sample name in each BAM file name, e.g. "_sorted.bam"
+bam_suffix <- args[9]
+bam_suffix
 
 ######## de bug
 # # args
@@ -146,41 +152,78 @@ print(paste0("Calling differential UMRs for ", sample1, " vs ", sample2))
 gr_obj =  import(blacklist)
 blacklist <- gr_obj
 
-# set up samples
-# find file ending with ".bam"
-# files must start sample group follow by "." eg "morex.1", "morex.2"
-# this prevent errors from similar samples with different suffix eg "RGTplant" and "RGTplant_callus"
-# Find BAMs named <sample><. or _><rep number>[<. or _>anything].bam
-# Matches:  RGT_DLA_0dpi_5_sorted.bam, RGT_DLA_0dpi.5.bam, morex.1.bam, RGT_DLA_0dpi_R5_sorted.bam
-# Rejects:  RGT_DLA_0dpi_callus_1.bam (no number straight after the sample)
-find_bams <- function(sample) {
-pat <- paste0("^", str_escape(sample), "[._][Rr]?[0-9]+([._].*)?\\.bam$")
-dir(path_to_data_files, pattern = pat, full.names = TRUE)
+# set up samples from the metadata table
+# one row per BAM: sample (file name prefix), group (the names used in the
+# contrasts table's sample1/sample2 columns) and replicate (number)
+# BAM file = <path_to_data_files>/<sample><bam_suffix>
+# exact file names, so similar names (e.g. "So_108" and "So_108_gDNA") can't be confused
+
+if (length(sample1) != 1 || length(sample2) != 1) {
+  stop("Contrast '", contrast, "' found ", length(sample1), " times in ", DMR_contrasts_table_file,
+       " (needs exactly 1 row with this test_name)")
+}
+if (sample1 == sample2) {
+  stop("Contrast '", contrast, "' compares group '", sample1, "' with itself")
 }
 
-# strip stray whitespace / Windows \r that would break matching
+# read every column as text, then strip stray whitespace / Windows \r that would break matching
+sample_metadata <- read_tsv(sample_metadata_file, col_types = cols(.default = col_character())) %>%
+  mutate(across(everything(), trimws))
+
+missing_cols <- setdiff(c("sample", "group", "replicate"), colnames(sample_metadata))
+if (length(missing_cols) > 0) {
+  stop("Metadata table ", sample_metadata_file, " is missing column(s): ",
+       paste(missing_cols, collapse = ", "),
+       "\nIt needs a header line with columns: sample, group, replicate")
+}
+sample_metadata <- sample_metadata %>% mutate(replicate = as.numeric(replicate))
+if (anyNA(sample_metadata$replicate)) {
+  stop("Non-numeric or empty replicate values in ", sample_metadata_file)
+}
+
 sample1 <- trimws(sample1)
 sample2 <- trimws(sample2)
 
-bam1 <- find_bams(sample1)
-bam2 <- find_bams(sample2)
+# rows for one group, in replicate order, with their BAM paths
+get_group <- function(grp) {
+  rows <- sample_metadata %>% filter(group == grp) %>% arrange(replicate)
+  if (nrow(rows) == 0) {
+    stop("Group '", grp, "' (from contrast '", contrast, "') is not in the metadata table ",
+         sample_metadata_file, "\nGroups there are: ",
+         paste(sort(unique(sample_metadata$group)), collapse = ", "))
+  }
+  dup <- rows$replicate[duplicated(rows$replicate)]
+  if (length(dup) > 0) {
+    stop("Group '", grp, "' has replicate number(s) listed more than once: ",
+         paste(unique(dup), collapse = ", "))
+  }
+  rows %>% mutate(bam = file.path(path_to_data_files, paste0(sample, bam_suffix)),
+                  label = paste0(group, "_rep", replicate))
+}
 
-if (length(bam1) == 0 || length(bam2) == 0) {
-  stop("No BAMs found for ",
-       if (length(bam1) == 0) sample1 else sample2,
-       " in ", path_to_data_files,
-       "\nFiles there are:\n  ",
+group1_rows <- get_group(sample1)
+group2_rows <- get_group(sample2)
+contrast_samples <- bind_rows(group1_rows, group2_rows)
+
+missing_bams <- contrast_samples$bam[!file.exists(contrast_samples$bam)]
+if (length(missing_bams) > 0) {
+  stop("BAM file(s) not found:\n  ", paste(missing_bams, collapse = "\n  "),
+       "\nCheck the sample names in ", sample_metadata_file, " and the bam_suffix ('", bam_suffix, "')",
+       "\nBAMs in ", path_to_data_files, " are:\n  ",
        paste(dir(path_to_data_files, pattern = "\\.bam$"), collapse = "\n  "))
 }
-if (length(bam1) < 2 || length(bam2) < 2) {
+if (nrow(group1_rows) < 2 || nrow(group2_rows) < 2) {
   warning("Fewer than 2 replicates in a group - edgeR dispersion estimates will be unreliable or fail")
 }
 
-bam.files <- c(bam1, bam2)
+bam.files <- contrast_samples$bam
 bam.files
 
-sample1_reps <- length(bam1)
-sample2_reps <- length(bam2)
+# short sample labels (<group>_rep<replicate>) for plots and count tables
+sample_labels <- contrast_samples$label
+
+sample1_reps <- nrow(group1_rows)
+sample2_reps <- nrow(group2_rows)
 
 # Find the index for each BAM, whether .csi (large genomes, e.g. barley) or .bai.
 # Checks both naming styles: sample.bam.csi / sample.csi, sample.bam.bai / sample.bai.
@@ -209,7 +252,7 @@ bam.list  <- Rsamtools::BamFileList(bam.files, index = bam.index)
 celltype <- c(rep(sample1, sample1_reps), rep(sample2, sample2_reps))
 celltype
 
-data.frame(BAM=bam.files, CellType=celltype)
+data.frame(Label=sample_labels, BAM=bam.files, CellType=celltype)
 
 # this is the setting for paired end sequencing
 param <- readParam(minq=10, discard=blacklist, pe="both", max.frag=500)
@@ -274,13 +317,18 @@ win.ab <- filter.stat$abundances[keep]
 head(win.ab)
 adjc <- log2(assay(filtered.data)+0.5)
 head(adjc)
-logfc <- adjc[,1] - adjc[,4]
+# compare one library from each group: the first replicate of sample1 and of sample2
+# (columns are sample1's replicates, then sample2's), whatever the number of replicates
+lib1 <- 1
+lib2 <- sample1_reps + 1
+fc_label <- paste0("Log-fold change (", sample_labels[lib1], " / ", sample_labels[lib2], ")")
+logfc <- adjc[,lib1] - adjc[,lib2]
 head(logfc)
 
-# Abundance-dependent trend in the log-fold change between two H3K9ac libraries (mature B over pro-B),  across all windows retained after filtering.
+# Abundance-dependent trend in the log-fold change between two libraries, across all windows retained after filtering.
 pdf(file = paste0(outFolder, "/Abundance-dependent-trend-bias.pdf"))
 smoothScatter(win.ab, logfc, ylim=c(-6, 6), xlim=c(0, 5),
-xlab="Average abundance", ylab="Log-fold change")
+xlab="Average abundance", ylab=fc_label)
 dev.off()
 
 # determine offsets for normalisation
@@ -290,10 +338,10 @@ head(offsets)
 
 #The effect of non-linear normalization can be visualized with a mean-difference plot comparing the first and last librar- ies. Once the offsets are applied to adjust the log-fold changes, the trend is eliminated from the plot (Figure 4). The cloud of points is also centred at a log-fold change of zero. This indicates that normalization was successful in remov- ing the differences between libraries.
 norm.adjc <- adjc - offsets/log(2)
-norm.fc <- norm.adjc[,1]-norm.adjc[,4]
+norm.fc <- norm.adjc[,lib1]-norm.adjc[,lib2]
 
 pdf(file = paste0(outFolder, "/non-linear-normalization-trended-bias.pdf"))
-smoothScatter(win.ab, norm.fc, ylim=c(-6, 6), xlim=c(0, 5), xlab="Average abundance", ylab="Log-fold change")
+smoothScatter(win.ab, norm.fc, ylim=c(-6, 6), xlim=c(0, 5), xlab="Average abundance", ylab=fc_label)
 dev.off()
 
 # The implicit assumption of non-linear methods is that most windows at each abundance are not DB. Any systematic difference between libraries is attributed to bias and is removed. The assumption of a non-DB majority is reasonable for this data set, given that the cell types being compared are quite closely related. However, it is not appropriate in situ- ations where large-scale DB is expected, as removal of the difference would result in loss of genuine DB. An alternative normalization strategy for these situations will be described later in the CBP analysis.
@@ -303,9 +351,11 @@ dev.off()
 ################
 
 # experiment design
-celltype <- factor(celltype)
+# levels in contrast order, and fixed column names group1/group2 (sample1/sample2) so
+# makeContrasts works with any group names, e.g. ones starting with a number or containing "-"
+celltype <- factor(celltype, levels = c(sample1, sample2))
 design <- model.matrix(~0+celltype)
-colnames(design) <- levels(celltype)
+colnames(design) <- c("group1", "group2")
 design
 
 # Estimating the NB dispersion
@@ -340,7 +390,7 @@ dev.off()
 
 # Examining the data with MDS plots. Multi-dimensional scaling (MDS) plots can be used to examine the similarities between libraries. The distance between a pair of libraries on this plot represents the overall log-fold change between those libraries. Ideally, replicates should cluster together while samples from different conditions should be separate. In Figure 7, strong separation in the first dimension is observed between libraries from different cell types. This indicates that significant differences are likely to be present between cell types in this data set.
 pdf(file = paste0(outFolder, "/mds.pdf"))
-plotMDS(norm.adjc, labels=celltype, col=c("red", "blue")[as.integer(celltype)])
+plotMDS(norm.adjc, labels=sample_labels, col=c("red", "blue")[as.integer(celltype)])
 dev.off()
 
 ################
@@ -349,11 +399,10 @@ dev.off()
 
 # Testing for DB with QL F-tests. Each window is tested for significant differences between cell types using the QL F-test (Lund et al., 2012). This is superior to the likelihood ratio test that is typically used for GLMs, as the QL F-test accounts for the uncertainity in dispersion estimation. One p-value is produced for each window, representing the evidence against the null hypothesis (i.e., that no DB is present in the window). For this analysis, the comparison is parametrized such that the reported log-fold change for each window represents that of the coverage in pro-B cells over their mature B counterparts.
 
-# to parse the sample name to makeContrasts
-# euqivalent to: contrast <- makeContrasts(sample1-sample2, levels=design)
-mycontrast = paste0(sample1, "-", sample2) 
-cmd <- paste("tmp <- makeContrasts(", mycontrast, ", levels = design)", sep = '"')
-contrastEval <- eval(parse(text = cmd))
+# sample1 - sample2, using the fixed design column names (group1 = sample1, group2 = sample2),
+# so a positive logFC means higher coverage in sample1
+contrastEval <- makeContrasts(group1 - group2, levels = design)
+contrastEval
 
 res <- glmQLFTest(fit, contrast=contrastEval)
 head(res$table)
@@ -632,7 +681,9 @@ head(colData(out.ranges.sig.counts))
 head(rowData(out.ranges.sig.counts))
 head(assays(out.ranges.sig.counts)$counts)
 
-samples=bam.files
+# short labels (<group>_rep<replicate>) rather than full BAM paths; joined to the
+# normalisation factors below by the same labels
+samples=sample_labels
 
 rownames(out.ranges.sig.counts)=coords
 colnames(out.ranges.sig.counts)=samples

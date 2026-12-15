@@ -1,5 +1,5 @@
 #!/bin/bash -l
-#SBATCH --job-name csaw
+#SBATCH --job-name 17-csaw
 #SBATCH --requeue
 #SBATCH --partition=general
 
@@ -40,8 +40,9 @@ cd analysis
 ########## Run #################
 
 ## Run R module to create 100bp tile bed file
+# sample_metadata and bam_suffix are added at the end so the other arguments keep their positions
 R -f ${scriptdir}/17-csaw.R \
---args $ID $DMR_contrasts_table_file $path_to_data_files $blacklist $filter_FC $bin_size $window_spacing
+--args $ID $DMR_contrasts_table_file $path_to_data_files $blacklist $filter_FC $bin_size $window_spacing $sample_metadata $bam_suffix
 
 # Annotation module
 # annotate the DE-UMR list with proximity to genes and TEs
