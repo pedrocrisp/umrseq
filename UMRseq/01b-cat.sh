@@ -8,8 +8,8 @@
 #SBATCH --mem=10G                   # memory pool for all cores
 #SBATCH --qos=normal
 #SBATCH --job-name=merge_lanes
-#SBATCH -o ./out/cat.%j.out             # output file
-#SBATCH -e ./out/cat.%j.err             # error file
+#SBATCH -o ./logs/cat.%j.out             # output file
+#SBATCH -e ./logs/cat.%j.err             # error file
 
 set -euo pipefail
 
